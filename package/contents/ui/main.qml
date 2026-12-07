@@ -830,7 +830,8 @@ PlasmoidItem {
                         PlasmaComponents.Label {
                             Layout.fillWidth: true
 
-                            text: i18n("Week %1").arg(
+                            text: i18n(
+                                "Week %1",
                                 root.weekNumber(
                                     root.selectedWeekDate()
                                 )

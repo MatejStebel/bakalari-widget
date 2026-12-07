@@ -16,6 +16,7 @@ except ModuleNotFoundError as error:
 UI = Path(__file__).resolve().parents[1] / "package/contents/ui"
 APP = QGuiApplication([])
 SOURCE = (UI / "main.qml").read_text()
+PARSER_SOURCE = (UI.parent / "code/timetableParser.js").read_text()
 
 
 class LoginLifecycle(unittest.TestCase):
@@ -141,6 +142,34 @@ class LoginLifecycle(unittest.TestCase):
             assert(root.weekOffset === 1 && fetchCount === 1, 'next week did not fetch');
             root.changeWeek(-1);
             assert(root.weekOffset === 0 && fetchCount === 2, 'previous week did not fetch');
+        """)
+
+    def test_substitution_uses_teacher_from_description_and_room_id(self):
+        self.run_js(PARSER_SOURCE)
+        self.run_js("""
+            var parsed = parseTimetable({
+                Hours: [{Id:'7', Caption:'5', BeginTime:'11:55', EndTime:'12:40'}],
+                Days: [{
+                    DayOfWeek: 1,
+                    Date: '2026-12-07',
+                    Atoms: [{
+                        HourId: '7',
+                        SubjectId: 'SUB',
+                        TeacherId: 'missing-substitute-id',
+                        RoomId: '2Y',
+                        Change: {
+                            ChangeType: 'Substitution',
+                            Description: 'Suplování: Košťák Ladislav'
+                        }
+                    }]
+                }],
+                Subjects: [{Id:'SUB', Abbrev:'ANG'}],
+                Teachers: [],
+                Rooms: [{Id:'2Y', Abbrev:'JAZ1'}]
+            }, {});
+            var lesson = parsed.days[0].lessons[0];
+            assert(lesson.teacher === 'Košťák', 'substitute teacher missing');
+            assert(lesson.room === 'JAZ1', 'substitution room missing');
         """)
 
     def test_qml_compiles(self):
