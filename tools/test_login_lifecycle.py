@@ -56,7 +56,8 @@ class LoginLifecycle(unittest.TestCase):
         """)
         for name in ["normalizedServerUrl", "walletKey", "savePasswordToWallet",
                      "forgetPasswordAndLogout", "clearLoginSession", "tryAutomaticLogin",
-                     "loginToBakalari", "selectedWeekDate", "weekNumber", "changeWeek",
+                     "loginToBakalari", "selectedWeekDate", "weekNumber",
+                     "selectedWeekDateRange", "changeWeek",
                      "todayForApi", "fetchTimetable"]:
             match = re.search(r"^    function " + name + r"\([^\n]*\) \{.*?^    \}", SOURCE, re.M | re.S)
             self.assertIsNotNone(match, name)
@@ -128,9 +129,16 @@ class LoginLifecycle(unittest.TestCase):
             root.weekOffset = -1;
             assert(root.todayForApi() === '2026-11-30', 'previous week date is wrong');
             assert(root.weekNumber(root.selectedWeekDate()) === 49, 'previous ISO week is wrong');
+            assert(root.selectedWeekDateRange() === '30.11.2026 - 06.12.2026',
+                'previous week dates are wrong');
+            root.weekOffset = 1;
+            assert(root.selectedWeekDateRange() === '14.12.2026 - 20.12.2026',
+                'next week dates are wrong');
             root.currentTime = new Date(2021, 0, 1, 9);
             root.weekOffset = 0;
             assert(root.weekNumber(root.selectedWeekDate()) === 53, 'year boundary ISO week is wrong');
+            assert(root.selectedWeekDateRange() === '28.12.2020 - 03.01.2021',
+                'week dates across year boundary are wrong');
         """)
 
     def test_week_navigation_fetches_selected_week(self):

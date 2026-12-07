@@ -380,6 +380,32 @@ PlasmoidItem {
         )
     }
 
+    function selectedWeekDateRange() {
+        var monday = root.selectedWeekDate()
+
+        monday.setDate(
+            monday.getDate()
+            - (monday.getDay() + 6) % 7
+        )
+
+        var sunday = new Date(monday.getTime())
+        sunday.setDate(
+            sunday.getDate() + 6
+        )
+
+        function formatDate(date) {
+            return String(date.getDate()).padStart(2, "0")
+                + "."
+                + String(date.getMonth() + 1).padStart(2, "0")
+                + "."
+                + date.getFullYear()
+        }
+
+        return formatDate(monday)
+            + " - "
+            + formatDate(sunday)
+    }
+
     function changeWeek(offset) {
         root.weekOffset += offset
 
@@ -830,12 +856,7 @@ PlasmoidItem {
                         PlasmaComponents.Label {
                             Layout.fillWidth: true
 
-                            text: i18n(
-                                "Week %1",
-                                root.weekNumber(
-                                    root.selectedWeekDate()
-                                )
-                            )
+                            text: root.selectedWeekDateRange()
 
                             horizontalAlignment:
                                 Text.AlignHCenter
