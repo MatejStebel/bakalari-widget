@@ -24,7 +24,7 @@ class LoginLifecycle(unittest.TestCase):
         self.run_js("""
             var root = {sessionPassword: '', accessToken: '', apiStatus: '', apiBusy: false,
                 credentialStatus: '', sessionGeneration: 0, lastApiData: null, cycle: '',
-                days: [], lessonTimes: []};
+                days: [], lessonTimes: [], weekOffset: 0, currentTime: new Date()};
             var plasmoid = {configuration: {serverUrl: 'https://school.invalid/', username: 'test'}};
             var refreshTimer = {stop: function(){}, restart: function(){}};
             var Qt = {formatTime: function(){return '12:00'}};
@@ -55,7 +55,8 @@ class LoginLifecycle(unittest.TestCase):
         """)
         for name in ["normalizedServerUrl", "walletKey", "savePasswordToWallet",
                      "forgetPasswordAndLogout", "clearLoginSession", "tryAutomaticLogin",
-                     "loginToBakalari", "todayForApi", "fetchTimetable"]:
+                     "loginToBakalari", "selectedWeekDate", "weekNumber", "changeWeek",
+                     "todayForApi", "fetchTimetable"]:
             match = re.search(r"^    function " + name + r"\([^\n]*\) \{.*?^    \}", SOURCE, re.M | re.S)
             self.assertIsNotNone(match, name)
             self.run_js(match.group() + "\nroot." + name + "=" + name + ";")
@@ -113,6 +114,33 @@ class LoginLifecycle(unittest.TestCase):
             walletLoader.item=null; root.sessionPassword='dummy'; root.loginToBakalari();
             requests[0].reply(200, {access_token:'dummy-token'});
             assert(root.accessToken === 'dummy-token' && root.credentialStatus !== '', 'storage required');
+        """)
+
+    def test_selected_week_date_and_iso_week_number(self):
+        self.run_js("""
+            root.currentTime = new Date(2026, 11, 7, 9);
+            assert(root.todayForApi() === '2026-12-07', 'current week date is wrong');
+            assert(root.weekNumber(root.selectedWeekDate()) === 50, 'current ISO week is wrong');
+            root.weekOffset = 1;
+            assert(root.todayForApi() === '2026-12-14', 'next week date is wrong');
+            assert(root.weekNumber(root.selectedWeekDate()) === 51, 'next ISO week is wrong');
+            root.weekOffset = -1;
+            assert(root.todayForApi() === '2026-11-30', 'previous week date is wrong');
+            assert(root.weekNumber(root.selectedWeekDate()) === 49, 'previous ISO week is wrong');
+            root.currentTime = new Date(2021, 0, 1, 9);
+            root.weekOffset = 0;
+            assert(root.weekNumber(root.selectedWeekDate()) === 53, 'year boundary ISO week is wrong');
+        """)
+
+    def test_week_navigation_fetches_selected_week(self):
+        self.run_js("""
+            var fetchCount = 0;
+            root.accessToken = 'dummy-token';
+            root.fetchTimetable = function(){fetchCount++};
+            root.changeWeek(1);
+            assert(root.weekOffset === 1 && fetchCount === 1, 'next week did not fetch');
+            root.changeWeek(-1);
+            assert(root.weekOffset === 0 && fetchCount === 2, 'previous week did not fetch');
         """)
 
     def test_qml_compiles(self):
