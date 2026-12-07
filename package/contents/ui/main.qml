@@ -23,6 +23,7 @@ PlasmoidItem {
     property string accessToken: ""
     property string apiStatus: ""
     property bool apiBusy: false
+    property int weekOffset: 0
     property string credentialStatus: ""
     property int sessionGeneration: 0
     property var lastApiData: null
@@ -300,7 +301,12 @@ PlasmoidItem {
         }
     }
     function isCurrentHour(hour) {
-        if (!hour || !hour.start || !hour.end) {
+        if (
+            root.weekOffset !== 0
+            || !hour
+            || !hour.start
+            || !hour.end
+        ) {
             return false
         }
 
@@ -335,6 +341,77 @@ PlasmoidItem {
             nowMinutes >= startMinutes
             && nowMinutes < endMinutes
         )
+    }
+
+    function selectedWeekDate() {
+        var date = new Date(
+            root.currentTime.getTime()
+        )
+
+        date.setHours(12, 0, 0, 0)
+        date.setDate(
+            date.getDate() + root.weekOffset * 7
+        )
+
+        return date
+    }
+
+    function weekNumber(date) {
+        var thursday = new Date(Date.UTC(
+            date.getFullYear(),
+            date.getMonth(),
+            date.getDate()
+        ))
+
+        var day = thursday.getUTCDay() || 7
+
+        thursday.setUTCDate(
+            thursday.getUTCDate() + 4 - day
+        )
+
+        var yearStart = new Date(Date.UTC(
+            thursday.getUTCFullYear(),
+            0,
+            1
+        ))
+
+        return Math.ceil(
+            ((thursday - yearStart) / 86400000 + 1) / 7
+        )
+    }
+
+    function selectedWeekDateRange() {
+        var monday = root.selectedWeekDate()
+
+        monday.setDate(
+            monday.getDate()
+            - (monday.getDay() + 6) % 7
+        )
+
+        var sunday = new Date(monday.getTime())
+        sunday.setDate(
+            sunday.getDate() + 6
+        )
+
+        function formatDate(date) {
+            return String(date.getDate()).padStart(2, "0")
+                + "."
+                + String(date.getMonth() + 1).padStart(2, "0")
+                + "."
+                + date.getFullYear()
+        }
+
+        return formatDate(monday)
+            + " - "
+            + formatDate(sunday)
+    }
+
+    function changeWeek(offset) {
+        root.weekOffset += offset
+
+        if (root.accessToken !== "") {
+            root.fetchTimetable()
+        }
     }
 
     function isToday(day) {
@@ -500,7 +577,7 @@ PlasmoidItem {
         request.send(body)
     }
     function todayForApi() {
-        var date = new Date()
+        var date = root.selectedWeekDate()
 
         var year = date.getFullYear()
 
@@ -680,7 +757,7 @@ PlasmoidItem {
                 / Math.max(1, root.days.length)
         )
         property int statusHeight: root.accessToken !== ""
-            ? (root.credentialStatus !== ""
+            ? headerHeight + (root.credentialStatus !== ""
                 ? secondaryFontSize + outerPadding * 2
                 : 0)
             : secondaryFontSize * 2 + outerPadding * 2
@@ -762,6 +839,55 @@ PlasmoidItem {
 
                         visible:
                             root.accessToken !== ""
+
+                        Layout.preferredHeight:
+                            representation.headerHeight
+
+                        ToolButton {
+                            icon.name: "go-previous"
+                            display: AbstractButton.IconOnly
+                            enabled: !root.apiBusy
+                            onClicked: root.changeWeek(-1)
+
+                            ToolTip.visible: hovered
+                            ToolTip.text: i18n("Previous week")
+                        }
+
+                        PlasmaComponents.Label {
+                            Layout.fillWidth: true
+
+                            text: root.selectedWeekDateRange()
+
+                            horizontalAlignment:
+                                Text.AlignHCenter
+
+                            verticalAlignment:
+                                Text.AlignVCenter
+
+                            font.bold: true
+                            font.pixelSize:
+                                representation.secondaryFontSize
+                        }
+
+                        ToolButton {
+                            icon.name: "go-next"
+                            display: AbstractButton.IconOnly
+                            enabled: !root.apiBusy
+                            onClicked: root.changeWeek(1)
+
+                            ToolTip.visible: hovered
+                            ToolTip.text: i18n("Next week")
+                        }
+
+                        ToolButton {
+                            icon.name: "view-refresh"
+                            display: AbstractButton.IconOnly
+                            enabled: !root.apiBusy
+                            onClicked: root.fetchTimetable()
+
+                            ToolTip.visible: hovered
+                            ToolTip.text: i18n("Refresh timetable")
+                        }
                     }
                     PlasmaComponents.Label {
                         Layout.fillWidth: true
@@ -1047,6 +1173,10 @@ PlasmoidItem {
                                             dayRow.dayData,
                                             modelData.id
                                         )
+                                    property bool currentDay:
+                                        root.isToday(dayRow.dayData)
+                                    property bool currentHour:
+                                        root.isCurrentHour(modelData)
 
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
@@ -1063,28 +1193,46 @@ PlasmoidItem {
                                     radius: 6
 
                                     color: {
+                                        var baseColor
+
                                         if (!lesson) {
-                                            return root.themeColor("cEmptyBg")
+                                            baseColor = root.themeColor("cEmptyBg")
+                                        } else if (lesson.status === "cancelled") {
+                                            baseColor = root.themeColor("cError")
+                                        } else if (lesson.status === "changed") {
+                                            baseColor = root.themeColor("cChngBg")
+                                        } else {
+                                            baseColor = root.themeColor("cABg")
                                         }
 
-                                        if (lesson.status === "cancelled") {
-                                            return root.themeColor("cError")
+                                        if (currentDay || currentHour) {
+                                            var opacity = currentDay && currentHour
+                                                ? 0.28
+                                                : (currentHour ? 0.18 : 0.1)
+
+                                            return Qt.tint(
+                                                baseColor,
+                                                Qt.rgba(
+                                                    representation.accentColor.r,
+                                                    representation.accentColor.g,
+                                                    representation.accentColor.b,
+                                                    opacity
+                                                )
+                                            )
                                         }
 
-                                        if (lesson.status === "changed") {
-                                            return root.themeColor("cChngBg")
-                                        }
-
-                                        return root.themeColor("cABg")
+                                        return baseColor
                                     }
 
                                     border.width:
-                                        lesson ? 1 : 0
+                                        lesson || currentDay || currentHour ? 1 : 0
 
                                     border.color:
-                                        lesson
-                                        ? root.themeColor("cDivider")
-                                        : root.themeColor("cEmptyBg")
+                                        currentHour || currentDay
+                                        ? representation.accentColor
+                                        : (lesson
+                                            ? root.themeColor("cDivider")
+                                            : root.themeColor("cEmptyBg"))
 
 
                                     ColumnLayout {

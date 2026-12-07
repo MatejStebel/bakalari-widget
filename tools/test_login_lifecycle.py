@@ -16,6 +16,7 @@ except ModuleNotFoundError as error:
 UI = Path(__file__).resolve().parents[1] / "package/contents/ui"
 APP = QGuiApplication([])
 SOURCE = (UI / "main.qml").read_text()
+PARSER_SOURCE = (UI.parent / "code/timetableParser.js").read_text()
 
 
 class LoginLifecycle(unittest.TestCase):
@@ -24,7 +25,7 @@ class LoginLifecycle(unittest.TestCase):
         self.run_js("""
             var root = {sessionPassword: '', accessToken: '', apiStatus: '', apiBusy: false,
                 credentialStatus: '', sessionGeneration: 0, lastApiData: null, cycle: '',
-                days: [], lessonTimes: []};
+                days: [], lessonTimes: [], weekOffset: 0, currentTime: new Date()};
             var plasmoid = {configuration: {serverUrl: 'https://school.invalid/', username: 'test'}};
             var refreshTimer = {stop: function(){}, restart: function(){}};
             var Qt = {formatTime: function(){return '12:00'}};
@@ -55,7 +56,9 @@ class LoginLifecycle(unittest.TestCase):
         """)
         for name in ["normalizedServerUrl", "walletKey", "savePasswordToWallet",
                      "forgetPasswordAndLogout", "clearLoginSession", "tryAutomaticLogin",
-                     "loginToBakalari", "todayForApi", "fetchTimetable"]:
+                     "loginToBakalari", "selectedWeekDate", "weekNumber",
+                     "selectedWeekDateRange", "changeWeek",
+                     "todayForApi", "fetchTimetable"]:
             match = re.search(r"^    function " + name + r"\([^\n]*\) \{.*?^    \}", SOURCE, re.M | re.S)
             self.assertIsNotNone(match, name)
             self.run_js(match.group() + "\nroot." + name + "=" + name + ";")
@@ -113,6 +116,68 @@ class LoginLifecycle(unittest.TestCase):
             walletLoader.item=null; root.sessionPassword='dummy'; root.loginToBakalari();
             requests[0].reply(200, {access_token:'dummy-token'});
             assert(root.accessToken === 'dummy-token' && root.credentialStatus !== '', 'storage required');
+        """)
+
+    def test_selected_week_date_and_iso_week_number(self):
+        self.run_js("""
+            root.currentTime = new Date(2026, 11, 7, 9);
+            assert(root.todayForApi() === '2026-12-07', 'current week date is wrong');
+            assert(root.weekNumber(root.selectedWeekDate()) === 50, 'current ISO week is wrong');
+            root.weekOffset = 1;
+            assert(root.todayForApi() === '2026-12-14', 'next week date is wrong');
+            assert(root.weekNumber(root.selectedWeekDate()) === 51, 'next ISO week is wrong');
+            root.weekOffset = -1;
+            assert(root.todayForApi() === '2026-11-30', 'previous week date is wrong');
+            assert(root.weekNumber(root.selectedWeekDate()) === 49, 'previous ISO week is wrong');
+            assert(root.selectedWeekDateRange() === '30.11.2026 - 06.12.2026',
+                'previous week dates are wrong');
+            root.weekOffset = 1;
+            assert(root.selectedWeekDateRange() === '14.12.2026 - 20.12.2026',
+                'next week dates are wrong');
+            root.currentTime = new Date(2021, 0, 1, 9);
+            root.weekOffset = 0;
+            assert(root.weekNumber(root.selectedWeekDate()) === 53, 'year boundary ISO week is wrong');
+            assert(root.selectedWeekDateRange() === '28.12.2020 - 03.01.2021',
+                'week dates across year boundary are wrong');
+        """)
+
+    def test_week_navigation_fetches_selected_week(self):
+        self.run_js("""
+            var fetchCount = 0;
+            root.accessToken = 'dummy-token';
+            root.fetchTimetable = function(){fetchCount++};
+            root.changeWeek(1);
+            assert(root.weekOffset === 1 && fetchCount === 1, 'next week did not fetch');
+            root.changeWeek(-1);
+            assert(root.weekOffset === 0 && fetchCount === 2, 'previous week did not fetch');
+        """)
+
+    def test_substitution_uses_teacher_from_description_and_room_id(self):
+        self.run_js(PARSER_SOURCE)
+        self.run_js("""
+            var parsed = parseTimetable({
+                Hours: [{Id:'7', Caption:'5', BeginTime:'11:55', EndTime:'12:40'}],
+                Days: [{
+                    DayOfWeek: 1,
+                    Date: '2026-12-07',
+                    Atoms: [{
+                        HourId: '7',
+                        SubjectId: 'SUB',
+                        TeacherId: 'missing-substitute-id',
+                        RoomId: '2Y',
+                        Change: {
+                            ChangeType: 'Substitution',
+                            Description: 'Suplování: Košťák Ladislav'
+                        }
+                    }]
+                }],
+                Subjects: [{Id:'SUB', Abbrev:'ANG'}],
+                Teachers: [],
+                Rooms: [{Id:'2Y', Abbrev:'JAZ1'}]
+            }, {});
+            var lesson = parsed.days[0].lessons[0];
+            assert(lesson.teacher === 'Košťák', 'substitute teacher missing');
+            assert(lesson.room === 'JAZ1', 'substitution room missing');
         """)
 
     def test_qml_compiles(self):

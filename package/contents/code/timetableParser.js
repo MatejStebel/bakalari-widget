@@ -555,6 +555,24 @@ function convertChange(change) {
     }
 }
 
+function substituteTeacher(change) {
+    if (
+        !change
+        || String(change.ChangeType || "").toLowerCase()
+            !== "substitution"
+    ) {
+        return ""
+    }
+
+    var description =
+        String(change.Description || "").trim()
+
+    var match =
+        description.match(/^Suplování:\s*(\S+)/i)
+
+    return match ? match[1] : ""
+}
+
 
 function fullDayEventText(day) {
     var description =
@@ -640,6 +658,10 @@ function convertAtom(
                 ],
                 teacherOverrides
             )
+    }
+
+    if (teacher === "") {
+        teacher = substituteTeacher(atom.Change)
     }
 
     var room = ""
